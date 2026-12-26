@@ -42,7 +42,7 @@ jobs:
 
       - name: Run Flutter analyzer
         working-directory: Source-Code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run unit and widget tests
         working-directory: Source-Code

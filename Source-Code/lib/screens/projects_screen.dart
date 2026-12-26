@@ -295,7 +295,7 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
 
-    var filtered = controller.tasks.where((task) {
+    final filtered = controller.tasks.where((task) {
       if (_statusFilter != null && task.effectiveStatus(now) != _statusFilter) {
         return false;
       }

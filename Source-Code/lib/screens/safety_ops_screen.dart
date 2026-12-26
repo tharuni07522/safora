@@ -510,7 +510,7 @@ class _SafetyOpsScreenState extends State<SafetyOpsScreen> {
     final titleCtrl = TextEditingController(text: existing?.title ?? '');
     final mitigationCtrl =
         TextEditingController(text: existing?.mitigation ?? '');
-    var projectId = existing?.projectId ??
+    final projectId = existing?.projectId ??
         (controller.projects.isNotEmpty ? controller.projects.first.id : 'prj-1');
     var hazard = existing?.hazard ?? HazardType.general;
     var likelihood = existing?.likelihood ?? 3;
