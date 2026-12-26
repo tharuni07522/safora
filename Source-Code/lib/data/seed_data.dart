@@ -272,38 +272,6 @@ class SeedData {
     ];
   }
 
-  static List<ActionTask> initialActions() {
-    final today = DateTime.now();
-    final startOfDay = DateTime(today.year, today.month, today.day);
-    return <ActionTask>[
-      ActionTask(
-        id: 'act-1',
-        title: 'Confirm family meeting point',
-        description: 'Share the primary and backup meeting locations.',
-        priority: ActionPriority.high,
-        dueDate: startOfDay.add(const Duration(days: 2)),
-        isCustom: false,
-      ),
-      ActionTask(
-        id: 'act-2',
-        title: 'Check first-aid kit expiry dates',
-        description: 'Replace expired medicine and replenish used supplies.',
-        priority: ActionPriority.medium,
-        dueDate: startOfDay.add(const Duration(days: 5)),
-        isCustom: false,
-      ),
-      ActionTask(
-        id: 'act-3',
-        title: 'Save emergency numbers offline',
-        description: 'Keep printed copies with your go-bag and at home.',
-        priority: ActionPriority.low,
-        dueDate: startOfDay,
-        completed: true,
-        isCustom: false,
-      ),
-    ];
-  }
-
   static List<DisasterAlert> initialAlerts() {
     return const <DisasterAlert>[
       DisasterAlert(

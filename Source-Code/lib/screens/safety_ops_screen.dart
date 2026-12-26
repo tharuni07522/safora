@@ -217,13 +217,15 @@ class _SafetyOpsScreenState extends State<SafetyOpsScreen> {
                           const SizedBox(height: 8),
                           Row(
                             children: <Widget>[
-                              Text(
-                                'Likelihood ${risk.likelihood}/5 • Impact ${risk.impact}/5 • ${risk.priority.label} Priority',
-                                style: textTheme.labelSmall?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
+                              Expanded(
+                                child: Text(
+                                  'Likelihood ${risk.likelihood}/5 • Impact ${risk.impact}/5 • ${risk.priority.label} Priority',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: 8),
                               TextButton.icon(
                                 onPressed: () =>
                                     controller.toggleRiskResolved(risk.id),

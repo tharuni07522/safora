@@ -37,7 +37,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Safora'), findsOneWidget);
-    expect(find.text('Readiness Breakdown'), findsOneWidget);
+    expect(find.text('Interactive Progress & Task Charts'), findsOneWidget);
     expect(find.text('Admin'), findsOneWidget);
 
     await tester.tap(find.text('Projects').last);
