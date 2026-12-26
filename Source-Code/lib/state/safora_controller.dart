@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/seed_data.dart';
 import '../models/safora_models.dart';
+import '../services/auth_security.dart';
 import '../services/safora_storage.dart';
 
 /// Badge awarded automatically as the user reaches preparedness milestones.
@@ -21,7 +22,16 @@ class SafetyBadge {
   final bool unlocked;
 }
 
-/// Single source of truth for Safora's offline-first state and safety progress.
+/// Result returned by [SaforaController.login] and [SaforaController.register].
+class AuthResult {
+  const AuthResult({required this.success, this.error});
+
+  final bool success;
+  final String? error;
+}
+
+/// Single source of truth for Safora's offline-first state, RBAC auth,
+/// safety management CRUD, and readiness analytics.
 class SaforaController extends ChangeNotifier {
   SaforaController({required SaforaStorage storage})
       : _storage = storage,
@@ -33,9 +43,14 @@ class SaforaController extends ChangeNotifier {
         _guides = SeedData.safetyGuides(),
         _hotlines = SeedData.emergencyHotlines(),
         _reviewedGuideIds = <String>{},
-        _incidents = <IncidentReport>[],
+        _incidents = SeedData.initialIncidents(),
         _contacts = <EmergencyContact>[],
-        _checkIns = <CheckInRecord>[];
+        _checkIns = <CheckInRecord>[],
+        _users = SeedData.initialUsers(),
+        _projects = SeedData.initialProjects(),
+        _tasks = SeedData.initialTasks(),
+        _risks = SeedData.initialRisks(),
+        _inspections = SeedData.initialInspections();
 
   final SaforaStorage _storage;
 
@@ -50,10 +65,16 @@ class SaforaController extends ChangeNotifier {
   List<IncidentReport> _incidents;
   List<EmergencyContact> _contacts;
   List<CheckInRecord> _checkIns;
+  List<AppUser> _users;
+  String? _currentUserId;
+  List<SafetyProject> _projects;
+  List<ActionTask> _tasks;
+  List<HazardRisk> _risks;
+  List<SafetyInspection> _inspections;
   bool _initialized = false;
 
   // ---------------------------------------------------------------------------
-  // Read-only state getters
+  // Read-only state & Auth getters
   // ---------------------------------------------------------------------------
 
   bool get initialized => _initialized;
@@ -69,6 +90,26 @@ class SaforaController extends ChangeNotifier {
   List<EmergencyContact> get contacts => List<EmergencyContact>.unmodifiable(_contacts);
   List<CheckInRecord> get checkIns => List<CheckInRecord>.unmodifiable(_checkIns);
 
+  List<AppUser> get users => List<AppUser>.unmodifiable(_users);
+  List<SafetyProject> get projects => List<SafetyProject>.unmodifiable(_projects);
+  List<ActionTask> get tasks => List<ActionTask>.unmodifiable(_tasks);
+  List<HazardRisk> get risks => List<HazardRisk>.unmodifiable(_risks);
+  List<SafetyInspection> get inspections =>
+      List<SafetyInspection>.unmodifiable(_inspections);
+
+  AppUser? get currentUser {
+    if (_currentUserId == null) return null;
+    for (final user in _users) {
+      if (user.id == _currentUserId && user.active) return user;
+    }
+    return null;
+  }
+
+  bool get isAuthenticated => currentUser != null;
+  bool get isAdmin => currentUser?.role == UserRole.admin;
+  bool get canManageProjects => isAdmin;
+  bool get canManageUsers => isAdmin;
+
   int get unreadAlertsCount => _alerts.where((item) => !item.isRead).length;
   int get completedChecklistCount =>
       _checklist.where((item) => item.completed).length;
@@ -78,7 +119,7 @@ class SaforaController extends ChangeNotifier {
   int get reviewedGuidesCount => _reviewedGuideIds.length;
 
   // ---------------------------------------------------------------------------
-  // Safety Progress Metrics (0.0 to 1.0)
+  // Safety Readiness & Project Progress Analytics
   // ---------------------------------------------------------------------------
 
   double get checklistProgress =>
@@ -116,7 +157,96 @@ class SaforaController extends ChangeNotifier {
     return 'Starter';
   }
 
+  Map<TaskStatus, int> get taskCountsByStatus {
+    final counts = <TaskStatus, int>{
+      TaskStatus.pending: 0,
+      TaskStatus.ongoing: 0,
+      TaskStatus.overdue: 0,
+      TaskStatus.completed: 0,
+    };
+    final now = DateTime.now();
+    for (final task in _tasks) {
+      final status = task.effectiveStatus(now);
+      counts[status] = (counts[status] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  Map<RiskLevel, int> get riskCountsBySeverity {
+    final counts = <RiskLevel, int>{
+      RiskLevel.low: 0,
+      RiskLevel.medium: 0,
+      RiskLevel.high: 0,
+      RiskLevel.critical: 0,
+    };
+    for (final risk in _risks.where((r) => !r.resolved)) {
+      counts[risk.severity] = (counts[risk.severity] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  int get openRisksCount => _risks.where((r) => !r.resolved).length;
+
+  int get criticalRisksCount =>
+      _risks.where((r) => !r.resolved && r.severity == RiskLevel.critical).length;
+
+  int get openIncidentsCount =>
+      _incidents.where((i) => i.status != IncidentStatus.resolved).length;
+
+  int get openCorrectiveActionsCount => _inspections
+      .where((i) => !i.correctiveDone && i.correctiveAction.trim().isNotEmpty)
+      .length;
+
+  double projectProgress(String projectId) {
+    SafetyProject? project;
+    for (final item in _projects) {
+      if (item.id == projectId) {
+        project = item;
+        break;
+      }
+    }
+    final projTasks = _tasks.where((t) => t.projectId == projectId).toList();
+    final milestones = project?.milestones ?? const <ProjectMilestone>[];
+    final total = projTasks.length + milestones.length;
+    if (total == 0) {
+      return project?.status == ProjectStatus.completed ? 1.0 : 0.0;
+    }
+    final doneTasks =
+        projTasks.where((t) => t.status == TaskStatus.completed).length;
+    final doneMilestones = milestones.where((m) => m.completed).length;
+    return (doneTasks + doneMilestones) / total;
+  }
+
+  int projectProgressPercent(String projectId) =>
+      (projectProgress(projectId) * 100).round();
+
+  double get overallProjectProgress {
+    if (_projects.isEmpty) return 0.0;
+    var sum = 0.0;
+    for (final project in _projects) {
+      sum += projectProgress(project.id);
+    }
+    return (sum / _projects.length).clamp(0.0, 1.0);
+  }
+
+  int get overallProjectCompletionPercent =>
+      (overallProjectProgress * 100).round();
+
+  String get safetyStatusLabel {
+    if (_profile.sosActive || criticalRisksCount > 0) {
+      return 'Action Required';
+    }
+    if ((taskCountsByStatus[TaskStatus.overdue] ?? 0) > 0 ||
+        openIncidentsCount > 0) {
+      return 'Monitor Closely';
+    }
+    return 'Nominal';
+  }
+
   String get nextStepHint {
+    if ((taskCountsByStatus[TaskStatus.overdue] ?? 0) > 0) {
+      return 'Resolve overdue safety tasks in the Projects tab.';
+    }
     if (_contacts.isEmpty) {
       return 'Add at least 1 emergency contact in the SOS tab.';
     }
@@ -124,15 +254,15 @@ class SaforaController extends ChangeNotifier {
       return 'Pack essential supplies in your Emergency Kit.';
     }
     if (completedDrillsCount < 2) {
-      return 'Complete another guided Safety Drill in Progress.';
+      return 'Complete another guided Safety Drill in Readiness.';
     }
     if (reviewedGuidesCount < 2) {
       return 'Review an offline survival guide in the Guides tab.';
     }
     if (checklistProgress < 1.0) {
-      return 'Finish your remaining preparedness checklist tasks.';
+      return 'Finish your remaining readiness checklist tasks.';
     }
-    return 'Great work! Keep your kit and contacts reviewed monthly.';
+    return 'Great work! Keep inspections and contacts reviewed monthly.';
   }
 
   List<SafetyBadge> get badges {
@@ -176,6 +306,20 @@ class SaforaController extends ChangeNotifier {
     ];
   }
 
+  String userNameById(String userId) {
+    for (final user in _users) {
+      if (user.id == userId) return user.name;
+    }
+    return 'Unassigned';
+  }
+
+  String projectNameById(String projectId) {
+    for (final project in _projects) {
+      if (project.id == projectId) return project.name;
+    }
+    return 'General Operations';
+  }
+
   // ---------------------------------------------------------------------------
   // Loading & Persistence
   // ---------------------------------------------------------------------------
@@ -198,6 +342,52 @@ class SaforaController extends ChangeNotifier {
     final profileJson = json['profile'];
     if (profileJson is Map<String, dynamic>) {
       _profile = UserProfile.fromJson(profileJson);
+    }
+
+    final rawUsers = json['users'];
+    if (rawUsers is List<dynamic> && rawUsers.isNotEmpty) {
+      _users = rawUsers
+          .whereType<Map<String, dynamic>>()
+          .map(AppUser.fromJson)
+          .where((u) => u.id.isNotEmpty && u.email.isNotEmpty)
+          .toList();
+    }
+    _currentUserId = json['currentUserId'] as String?;
+
+    final rawProjects = json['projects'];
+    if (rawProjects is List<dynamic>) {
+      _projects = rawProjects
+          .whereType<Map<String, dynamic>>()
+          .map(SafetyProject.fromJson)
+          .where((p) => p.id.isNotEmpty && p.name.isNotEmpty)
+          .toList();
+    }
+
+    final rawTasks = json['tasks'];
+    if (rawTasks is List<dynamic>) {
+      _tasks = rawTasks
+          .whereType<Map<String, dynamic>>()
+          .map(ActionTask.fromJson)
+          .where((t) => t.id.isNotEmpty && t.title.isNotEmpty)
+          .toList();
+    }
+
+    final rawRisks = json['risks'];
+    if (rawRisks is List<dynamic>) {
+      _risks = rawRisks
+          .whereType<Map<String, dynamic>>()
+          .map(HazardRisk.fromJson)
+          .where((r) => r.id.isNotEmpty && r.title.isNotEmpty)
+          .toList();
+    }
+
+    final rawInspections = json['inspections'];
+    if (rawInspections is List<dynamic>) {
+      _inspections = rawInspections
+          .whereType<Map<String, dynamic>>()
+          .map(SafetyInspection.fromJson)
+          .where((i) => i.id.isNotEmpty && i.title.isNotEmpty)
+          .toList();
     }
 
     final rawChecklist = json['checklist'];
@@ -280,6 +470,12 @@ class SaforaController extends ChangeNotifier {
   Future<void> _persist() async {
     final payload = <String, dynamic>{
       'profile': _profile.toJson(),
+      'currentUserId': _currentUserId,
+      'users': _users.map((u) => u.toJson()).toList(),
+      'projects': _projects.map((p) => p.toJson()).toList(),
+      'tasks': _tasks.map((t) => t.toJson()).toList(),
+      'risks': _risks.map((r) => r.toJson()).toList(),
+      'inspections': _inspections.map((i) => i.toJson()).toList(),
       'checklist': _checklist.map((item) => item.toJson()).toList(),
       'kitItems': _kitItems.map((item) => item.toJson()).toList(),
       'drills': _drills.map((item) => item.toJson()).toList(),
@@ -307,6 +503,593 @@ class SaforaController extends ChangeNotifier {
 
   String _generateId(String prefix) {
     return '$prefix-${DateTime.now().microsecondsSinceEpoch}';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Authentication & Role-Based Access Control (RBAC)
+  // ---------------------------------------------------------------------------
+
+  AuthResult login({
+    required String email,
+    required String password,
+  }) {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (!AuthSecurity.isValidEmail(normalizedEmail)) {
+      return const AuthResult(
+        success: false,
+        error: 'Enter a valid email address.',
+      );
+    }
+    if (password.isEmpty) {
+      return const AuthResult(
+        success: false,
+        error: 'Password is required.',
+      );
+    }
+
+    AppUser? matched;
+    for (final user in _users) {
+      if (user.email.toLowerCase() == normalizedEmail) {
+        matched = user;
+        break;
+      }
+    }
+
+    if (matched == null ||
+        !AuthSecurity.verifyPassword(password, matched.passwordHash)) {
+      return const AuthResult(
+        success: false,
+        error: 'Invalid email or password.',
+      );
+    }
+    if (!matched.active) {
+      return const AuthResult(
+        success: false,
+        error: 'This account has been deactivated by an administrator.',
+      );
+    }
+
+    _updateAndSave(() {
+      _currentUserId = matched!.id;
+      _profile = _profile.copyWith(displayName: matched.name);
+    });
+    return const AuthResult(success: true);
+  }
+
+  AuthResult register({
+    required String name,
+    required String email,
+    required String password,
+    String department = 'Field Operations',
+    UserRole role = UserRole.user,
+    bool signInAfterRegister = true,
+  }) {
+    final trimmedName = name.trim();
+    final normalizedEmail = email.trim().toLowerCase();
+    if (trimmedName.length < 2) {
+      return const AuthResult(
+        success: false,
+        error: 'Enter your full name (at least 2 characters).',
+      );
+    }
+    if (!AuthSecurity.isValidEmail(normalizedEmail)) {
+      return const AuthResult(
+        success: false,
+        error: 'Enter a valid email address.',
+      );
+    }
+    if (password.length < 6) {
+      return const AuthResult(
+        success: false,
+        error: 'Password must be at least 6 characters.',
+      );
+    }
+    if (_users.any((u) => u.email.toLowerCase() == normalizedEmail)) {
+      return const AuthResult(
+        success: false,
+        error: 'An account with this email already exists.',
+      );
+    }
+
+    final newUser = AppUser(
+      id: _generateId('usr'),
+      name: trimmedName,
+      email: normalizedEmail,
+      passwordHash: AuthSecurity.hashPassword(password),
+      role: role,
+      department: department.trim().isEmpty
+          ? 'Field Operations'
+          : department.trim(),
+      createdAt: DateTime.now(),
+    );
+
+    _updateAndSave(() {
+      _users = <AppUser>[..._users, newUser];
+      if (signInAfterRegister) {
+        _currentUserId = newUser.id;
+        _profile = _profile.copyWith(displayName: newUser.name);
+      }
+    });
+    return const AuthResult(success: true);
+  }
+
+  void logout() {
+    _updateAndSave(() {
+      _currentUserId = null;
+    });
+  }
+
+  // Admin User Management
+  bool updateUserRole(String userId, UserRole role) {
+    if (!isAdmin) return false;
+    _updateAndSave(() {
+      _users = _users
+          .map((u) => u.id == userId ? u.copyWith(role: role) : u)
+          .toList();
+    });
+    return true;
+  }
+
+  bool toggleUserActive(String userId) {
+    if (!isAdmin || userId == _currentUserId) return false;
+    _updateAndSave(() {
+      _users = _users
+          .map((u) => u.id == userId ? u.copyWith(active: !u.active) : u)
+          .toList();
+    });
+    return true;
+  }
+
+  bool deleteUser(String userId) {
+    if (!isAdmin || userId == _currentUserId) return false;
+    _updateAndSave(() {
+      _users = _users.where((u) => u.id != userId).toList();
+    });
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Projects & Milestones CRUD
+  // ---------------------------------------------------------------------------
+
+  void saveProject({
+    String? existingId,
+    required String name,
+    required String description,
+    required String location,
+    required ProjectStatus status,
+    required List<String> assignedUserIds,
+    required DateTime targetDate,
+  }) {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) return;
+
+    _updateAndSave(() {
+      if (existingId != null) {
+        _projects = _projects
+            .map(
+              (p) => p.id == existingId
+                  ? p.copyWith(
+                      name: trimmedName,
+                      description: description.trim(),
+                      location: location.trim().isEmpty
+                          ? 'Main Site'
+                          : location.trim(),
+                      status: status,
+                      assignedUserIds: assignedUserIds,
+                      targetDate: targetDate,
+                    )
+                  : p,
+            )
+            .toList();
+      } else {
+        _projects = <SafetyProject>[
+          SafetyProject(
+            id: _generateId('prj'),
+            name: trimmedName,
+            description: description.trim().isEmpty
+                ? 'Safety initiative & risk mitigation project.'
+                : description.trim(),
+            location: location.trim().isEmpty ? 'Main Site' : location.trim(),
+            status: status,
+            assignedUserIds: assignedUserIds,
+            milestones: const <ProjectMilestone>[],
+            createdAt: DateTime.now(),
+            targetDate: targetDate,
+          ),
+          ..._projects,
+        ];
+      }
+    });
+  }
+
+  void deleteProject(String projectId) {
+    if (!isAdmin) return;
+    _updateAndSave(() {
+      _projects = _projects.where((p) => p.id != projectId).toList();
+      _tasks = _tasks.where((t) => t.projectId != projectId).toList();
+    });
+  }
+
+  void addMilestone({
+    required String projectId,
+    required String title,
+    required DateTime dueDate,
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    _updateAndSave(() {
+      _projects = _projects.map((p) {
+        if (p.id != projectId) return p;
+        return p.copyWith(
+          milestones: <ProjectMilestone>[
+            ...p.milestones,
+            ProjectMilestone(
+              id: _generateId('ms'),
+              title: trimmed,
+              dueDate: dueDate,
+            ),
+          ],
+        );
+      }).toList();
+    });
+  }
+
+  void toggleMilestone(String projectId, String milestoneId) {
+    _updateAndSave(() {
+      _projects = _projects.map((p) {
+        if (p.id != projectId) return p;
+        return p.copyWith(
+          milestones: p.milestones
+              .map(
+                (m) => m.id == milestoneId
+                    ? m.copyWith(completed: !m.completed)
+                    : m,
+              )
+              .toList(),
+        );
+      }).toList();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Action Plan & Task Management CRUD
+  // ---------------------------------------------------------------------------
+
+  void saveTask({
+    String? existingId,
+    required String projectId,
+    required String title,
+    required String description,
+    required TaskPriority priority,
+    required TaskStatus status,
+    required String assigneeId,
+    required DateTime dueDate,
+    HazardType hazard = HazardType.general,
+    bool isActionPlan = true,
+  }) {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isEmpty) return;
+
+    _updateAndSave(() {
+      if (existingId != null) {
+        _tasks = _tasks
+            .map(
+              (t) => t.id == existingId
+                  ? t.copyWith(
+                      projectId: projectId,
+                      title: trimmedTitle,
+                      description: description.trim(),
+                      priority: priority,
+                      status: status,
+                      assigneeId: assigneeId,
+                      dueDate: dueDate,
+                      hazard: hazard,
+                      isActionPlan: isActionPlan,
+                    )
+                  : t,
+            )
+            .toList();
+      } else {
+        _tasks = <ActionTask>[
+          ActionTask(
+            id: _generateId('tsk'),
+            projectId: projectId,
+            title: trimmedTitle,
+            description: description.trim().isEmpty
+                ? 'Assigned safety action item.'
+                : description.trim(),
+            priority: priority,
+            status: status,
+            assigneeId: assigneeId,
+            dueDate: dueDate,
+            createdAt: DateTime.now(),
+            hazard: hazard,
+            isActionPlan: isActionPlan,
+          ),
+          ..._tasks,
+        ];
+      }
+    });
+  }
+
+  void updateTaskStatus(String taskId, TaskStatus status) {
+    _updateAndSave(() {
+      _tasks = _tasks
+          .map((t) => t.id == taskId ? t.copyWith(status: status) : t)
+          .toList();
+    });
+  }
+
+  void deleteTask(String taskId) {
+    _updateAndSave(() {
+      _tasks = _tasks.where((t) => t.id != taskId).toList();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Hazard Identification & Risk Assessment CRUD
+  // ---------------------------------------------------------------------------
+
+  void saveRisk({
+    String? existingId,
+    required String projectId,
+    required String title,
+    required HazardType hazard,
+    required int likelihood,
+    required int impact,
+    required RiskLevel severity,
+    required TaskPriority priority,
+    required String mitigation,
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+
+    _updateAndSave(() {
+      if (existingId != null) {
+        _risks = _risks
+            .map(
+              (r) => r.id == existingId
+                  ? r.copyWith(
+                      projectId: projectId,
+                      title: trimmed,
+                      hazard: hazard,
+                      likelihood: likelihood,
+                      impact: impact,
+                      severity: severity,
+                      priority: priority,
+                      mitigation: mitigation.trim(),
+                    )
+                  : r,
+            )
+            .toList();
+      } else {
+        _risks = <HazardRisk>[
+          HazardRisk(
+            id: _generateId('rsk'),
+            projectId: projectId,
+            title: trimmed,
+            hazard: hazard,
+            likelihood: likelihood,
+            impact: impact,
+            severity: severity,
+            priority: priority,
+            mitigation: mitigation.trim().isEmpty
+                ? 'Monitor and apply standard PPE / engineering controls.'
+                : mitigation.trim(),
+            createdAt: DateTime.now(),
+          ),
+          ..._risks,
+        ];
+      }
+    });
+  }
+
+  void toggleRiskResolved(String riskId) {
+    _updateAndSave(() {
+      _risks = _risks
+          .map((r) => r.id == riskId ? r.copyWith(resolved: !r.resolved) : r)
+          .toList();
+    });
+  }
+
+  void deleteRisk(String riskId) {
+    _updateAndSave(() {
+      _risks = _risks.where((r) => r.id != riskId).toList();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Safety Inspections & Corrective Actions CRUD
+  // ---------------------------------------------------------------------------
+
+  void addInspection({
+    required String projectId,
+    required String title,
+    required String location,
+    required List<InspectionCheckItem> items,
+    required String correctiveAction,
+    String notes = '',
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    final hasFail = items.any((i) => i.result == InspectionResult.fail);
+    final hasAction = items.any((i) => i.result == InspectionResult.needsAction);
+    final overall = hasFail
+        ? InspectionResult.fail
+        : (hasAction ? InspectionResult.needsAction : InspectionResult.pass);
+
+    _updateAndSave(() {
+      _inspections = <SafetyInspection>[
+        SafetyInspection(
+          id: _generateId('ins'),
+          projectId: projectId,
+          title: trimmed,
+          inspectorName: currentUser?.name ?? _profile.displayName,
+          location: location.trim().isEmpty ? _profile.homeArea : location.trim(),
+          date: DateTime.now(),
+          items: items,
+          correctiveAction: correctiveAction.trim(),
+          correctiveDone: correctiveAction.trim().isEmpty,
+          overallResult: overall,
+          notes: notes.trim(),
+        ),
+        ..._inspections,
+      ];
+    });
+  }
+
+  void toggleInspectionCorrectiveDone(String inspectionId) {
+    _updateAndSave(() {
+      _inspections = _inspections
+          .map(
+            (ins) => ins.id == inspectionId
+                ? ins.copyWith(correctiveDone: !ins.correctiveDone)
+                : ins,
+          )
+          .toList();
+    });
+  }
+
+  void deleteInspection(String inspectionId) {
+    _updateAndSave(() {
+      _inspections = _inspections.where((i) => i.id != inspectionId).toList();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Global Search across all Safora modules
+  // ---------------------------------------------------------------------------
+
+  List<GlobalSearchResult> globalSearch(String query, {String? categoryFilter}) {
+    final q = query.trim().toLowerCase();
+    final results = <GlobalSearchResult>[];
+
+    bool matches(String text) => q.isEmpty || text.toLowerCase().contains(q);
+    bool allow(String cat) =>
+        categoryFilter == null || categoryFilter == 'All' || categoryFilter == cat;
+
+    if (allow('Projects')) {
+      for (final p in _projects) {
+        if (matches('${p.name} ${p.description} ${p.location}')) {
+          results.add(
+            GlobalSearchResult(
+              id: p.id,
+              category: 'Projects',
+              title: p.name,
+              subtitle: '${p.location} • ${projectProgressPercent(p.id)}% done',
+              tabIndex: 1,
+              badgeText: p.status.label,
+            ),
+          );
+        }
+      }
+    }
+
+    if (allow('Tasks')) {
+      for (final t in _tasks) {
+        if (matches('${t.title} ${t.description} ${userNameById(t.assigneeId)}')) {
+          results.add(
+            GlobalSearchResult(
+              id: t.id,
+              category: 'Tasks',
+              title: t.title,
+              subtitle:
+                  '${projectNameById(t.projectId)} • ${userNameById(t.assigneeId)}',
+              tabIndex: 1,
+              badgeText: t.effectiveStatus().label,
+            ),
+          );
+        }
+      }
+    }
+
+    if (allow('Risks')) {
+      for (final r in _risks) {
+        if (matches('${r.title} ${r.mitigation} ${r.hazard.label}')) {
+          results.add(
+            GlobalSearchResult(
+              id: r.id,
+              category: 'Risks',
+              title: r.title,
+              subtitle: '${r.hazard.label} • Score ${r.riskScore}/25',
+              tabIndex: 2,
+              badgeText: r.severity.label,
+            ),
+          );
+        }
+      }
+    }
+
+    if (allow('Inspections')) {
+      for (final ins in _inspections) {
+        if (matches('${ins.title} ${ins.location} ${ins.correctiveAction}')) {
+          results.add(
+            GlobalSearchResult(
+              id: ins.id,
+              category: 'Inspections',
+              title: ins.title,
+              subtitle: '${ins.location} • ${ins.inspectorName}',
+              tabIndex: 2,
+              badgeText: ins.overallResult.label,
+            ),
+          );
+        }
+      }
+    }
+
+    if (allow('Incidents')) {
+      for (final inc in _incidents) {
+        if (matches('${inc.title} ${inc.location} ${inc.description}')) {
+          results.add(
+            GlobalSearchResult(
+              id: inc.id,
+              category: 'Incidents',
+              title: inc.title,
+              subtitle: '${inc.location} • ${inc.hazard.label}',
+              tabIndex: 2,
+              badgeText: inc.status.label,
+            ),
+          );
+        }
+      }
+    }
+
+    if (allow('Alerts')) {
+      for (final alt in _alerts) {
+        if (matches('${alt.title} ${alt.area} ${alt.summary}')) {
+          results.add(
+            GlobalSearchResult(
+              id: alt.id,
+              category: 'Alerts',
+              title: alt.title,
+              subtitle: alt.area,
+              tabIndex: 2,
+              badgeText: alt.severity.label,
+            ),
+          );
+        }
+      }
+    }
+
+    if (allow('Guides')) {
+      for (final gd in _guides) {
+        if (matches('${gd.title} ${gd.subtitle} ${gd.hazard.label}')) {
+          results.add(
+            GlobalSearchResult(
+              id: gd.id,
+              category: 'Guides',
+              title: gd.title,
+              subtitle: gd.subtitle,
+              tabIndex: 4,
+              badgeText: gd.hazard.label,
+            ),
+          );
+        }
+      }
+    }
+
+    return results;
   }
 
   // ---------------------------------------------------------------------------
@@ -345,9 +1128,15 @@ class SaforaController extends ChangeNotifier {
     _drills = SeedData.initialDrills();
     _alerts = SeedData.initialAlerts();
     _reviewedGuideIds = <String>{};
-    _incidents = <IncidentReport>[];
+    _incidents = SeedData.initialIncidents();
     _contacts = <EmergencyContact>[];
     _checkIns = <CheckInRecord>[];
+    _users = SeedData.initialUsers();
+    _currentUserId = null;
+    _projects = SeedData.initialProjects();
+    _tasks = SeedData.initialTasks();
+    _risks = SeedData.initialRisks();
+    _inspections = SeedData.initialInspections();
     notifyListeners();
   }
 

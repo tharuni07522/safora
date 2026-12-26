@@ -99,6 +99,9 @@ class ResponsiveShell extends StatelessWidget {
           bottomNavigationBar: NavigationBar(
             selectedIndex: currentIndex,
             onDestinationSelected: onSelected,
+            labelBehavior: destinations.length > 5
+                ? NavigationDestinationLabelBehavior.onlyShowSelected
+                : NavigationDestinationLabelBehavior.alwaysShow,
             destinations: destinations
                 .map(
                   (dest) => NavigationDestination(

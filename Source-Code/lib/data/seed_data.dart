@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/safora_models.dart';
+import '../services/auth_security.dart';
 
 /// Offline starter dataset bundled with Safora so the app works immediately
 /// with zero internet connection and no login required.
@@ -267,6 +268,38 @@ class SeedData {
           'Review how to place someone in the recovery position.',
           'Restock any opened or expired supplies right away.',
         ],
+      ),
+    ];
+  }
+
+  static List<ActionTask> initialActions() {
+    final today = DateTime.now();
+    final startOfDay = DateTime(today.year, today.month, today.day);
+    return <ActionTask>[
+      ActionTask(
+        id: 'act-1',
+        title: 'Confirm family meeting point',
+        description: 'Share the primary and backup meeting locations.',
+        priority: ActionPriority.high,
+        dueDate: startOfDay.add(const Duration(days: 2)),
+        isCustom: false,
+      ),
+      ActionTask(
+        id: 'act-2',
+        title: 'Check first-aid kit expiry dates',
+        description: 'Replace expired medicine and replenish used supplies.',
+        priority: ActionPriority.medium,
+        dueDate: startOfDay.add(const Duration(days: 5)),
+        isCustom: false,
+      ),
+      ActionTask(
+        id: 'act-3',
+        title: 'Save emergency numbers offline',
+        description: 'Keep printed copies with your go-bag and at home.',
+        priority: ActionPriority.low,
+        dueDate: startOfDay,
+        completed: true,
+        isCustom: false,
       ),
     ];
   }
@@ -570,6 +603,272 @@ class SeedData {
           'Do not apply ice, butter, or toothpaste to burns.',
           'Do not give food or water to a drowsy or unconscious person.',
         ],
+      ),
+    ];
+  }
+
+  static List<AppUser> initialUsers() {
+    final baseDate = DateTime(2026, 12, 1);
+    return <AppUser>[
+      AppUser(
+        id: 'usr-admin',
+        name: 'Safora Admin',
+        email: 'admin@safora.app',
+        passwordHash: AuthSecurity.hashPassword('Admin@123', customSalt: 'saforaadm1'),
+        role: UserRole.admin,
+        department: 'Safety Governance',
+        createdAt: baseDate,
+      ),
+      AppUser(
+        id: 'usr-user',
+        name: 'Arjun Mehta',
+        email: 'user@safora.app',
+        passwordHash: AuthSecurity.hashPassword('User@123', customSalt: 'saforausr1'),
+        role: UserRole.user,
+        department: 'Site Operations',
+        createdAt: baseDate.add(const Duration(days: 2)),
+      ),
+      AppUser(
+        id: 'usr-maya',
+        name: 'Maya Nair',
+        email: 'maya@safora.app',
+        passwordHash: AuthSecurity.hashPassword('Maya@123', customSalt: 'saforamya1'),
+        role: UserRole.user,
+        department: 'Electrical & Fire Safety',
+        createdAt: baseDate.add(const Duration(days: 4)),
+      ),
+    ];
+  }
+
+  static List<SafetyProject> initialProjects() {
+    final now = DateTime.now();
+    return <SafetyProject>[
+      SafetyProject(
+        id: 'prj-1',
+        name: 'Warehouse Fire & Evacuation Upgrade',
+        description:
+            'Upgrade smoke detection, dual exit signage, and monthly drill readiness across Building B.',
+        location: 'Block B Logistics Hub',
+        status: ProjectStatus.active,
+        assignedUserIds: const <String>['usr-admin', 'usr-user', 'usr-maya'],
+        createdAt: now.subtract(const Duration(days: 14)),
+        targetDate: now.add(const Duration(days: 21)),
+        milestones: <ProjectMilestone>[
+          ProjectMilestone(
+            id: 'ms-1',
+            title: 'Exit pathway audit & clearance',
+            dueDate: now.subtract(const Duration(days: 5)),
+            completed: true,
+          ),
+          ProjectMilestone(
+            id: 'ms-2',
+            title: 'Install & test interconnected smoke alarms',
+            dueDate: now.add(const Duration(days: 4)),
+            completed: true,
+          ),
+          ProjectMilestone(
+            id: 'ms-3',
+            title: 'Complete two-minute team evacuation drill',
+            dueDate: now.add(const Duration(days: 12)),
+          ),
+        ],
+      ),
+      SafetyProject(
+        id: 'prj-2',
+        name: 'Coastal Flood Barrier & Drainage Prep',
+        description:
+            'Clear storm drains, elevate backup generators, and stage waterproof emergency kits.',
+        location: 'South Coastal Ward',
+        status: ProjectStatus.atRisk,
+        assignedUserIds: const <String>['usr-user', 'usr-maya'],
+        createdAt: now.subtract(const Duration(days: 10)),
+        targetDate: now.add(const Duration(days: 14)),
+        milestones: <ProjectMilestone>[
+          ProjectMilestone(
+            id: 'ms-4',
+            title: 'Map higher-ground evacuation routes',
+            dueDate: now.subtract(const Duration(days: 2)),
+            completed: true,
+          ),
+          ProjectMilestone(
+            id: 'ms-5',
+            title: 'Elevate electrical breaker panels & backup comms',
+            dueDate: now.add(const Duration(days: 5)),
+          ),
+        ],
+      ),
+      SafetyProject(
+        id: 'prj-3',
+        name: 'Seismic Anchoring & First-Aid Readiness',
+        description:
+            'Secure heavy racking, stock trauma kits, and certify floor wardens.',
+        location: 'Main Campus',
+        status: ProjectStatus.planning,
+        assignedUserIds: const <String>['usr-admin', 'usr-maya'],
+        createdAt: now.subtract(const Duration(days: 5)),
+        targetDate: now.add(const Duration(days: 30)),
+        milestones: <ProjectMilestone>[
+          ProjectMilestone(
+            id: 'ms-6',
+            title: 'Bolt tall storage racks to structural walls',
+            dueDate: now.add(const Duration(days: 10)),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  static List<ActionTask> initialTasks() {
+    final now = DateTime.now();
+    return <ActionTask>[
+      ActionTask(
+        id: 'tsk-1',
+        projectId: 'prj-1',
+        title: 'Inspect emergency exit doors & lighting',
+        description: 'Verify panic bars and battery backup exit signs in Block B.',
+        priority: TaskPriority.high,
+        status: TaskStatus.completed,
+        assigneeId: 'usr-user',
+        dueDate: now.subtract(const Duration(days: 3)),
+        createdAt: now.subtract(const Duration(days: 9)),
+        hazard: HazardType.fire,
+      ),
+      ActionTask(
+        id: 'tsk-2',
+        projectId: 'prj-1',
+        title: 'Conduct 2-minute fire exit drill',
+        description: 'Time all shift personnel reaching the north assembly point.',
+        priority: TaskPriority.critical,
+        status: TaskStatus.ongoing,
+        assigneeId: 'usr-maya',
+        dueDate: now.add(const Duration(days: 3)),
+        createdAt: now.subtract(const Duration(days: 4)),
+        hazard: HazardType.fire,
+      ),
+      ActionTask(
+        id: 'tsk-3',
+        projectId: 'prj-2',
+        title: 'Clear blocked perimeter storm drains',
+        description: 'Remove debris before heavy rainfall forecast arrives.',
+        priority: TaskPriority.critical,
+        status: TaskStatus.pending,
+        assigneeId: 'usr-user',
+        dueDate: now.subtract(const Duration(days: 2)),
+        createdAt: now.subtract(const Duration(days: 7)),
+        hazard: HazardType.flood,
+      ),
+      ActionTask(
+        id: 'tsk-4',
+        projectId: 'prj-2',
+        title: 'Stage waterproof document & radio kit',
+        description: 'Place VHF/battery radio and laminated site maps in sealed pouch.',
+        priority: TaskPriority.medium,
+        status: TaskStatus.pending,
+        assigneeId: 'usr-maya',
+        dueDate: now.add(const Duration(days: 6)),
+        createdAt: now.subtract(const Duration(days: 2)),
+        hazard: HazardType.cyclone,
+      ),
+      ActionTask(
+        id: 'tsk-5',
+        projectId: 'prj-3',
+        title: 'Anchor server & chemical storage racks',
+        description: 'Install seismic wall brackets on all units above 1.8m.',
+        priority: TaskPriority.high,
+        status: TaskStatus.ongoing,
+        assigneeId: 'usr-admin',
+        dueDate: now.add(const Duration(days: 8)),
+        createdAt: now.subtract(const Duration(days: 3)),
+        hazard: HazardType.earthquake,
+      ),
+    ];
+  }
+
+  static List<HazardRisk> initialRisks() {
+    final now = DateTime.now();
+    return <HazardRisk>[
+      HazardRisk(
+        id: 'rsk-1',
+        projectId: 'prj-2',
+        title: 'Stormwater backflow near generator bay',
+        hazard: HazardType.flood,
+        likelihood: 4,
+        impact: 5,
+        severity: RiskLevel.critical,
+        priority: TaskPriority.critical,
+        mitigation: 'Clear drain grating immediately and deploy sandbag perimeter.',
+        createdAt: now.subtract(const Duration(days: 4)),
+      ),
+      HazardRisk(
+        id: 'rsk-2',
+        projectId: 'prj-1',
+        title: 'Obstructed secondary fire exit corridor',
+        hazard: HazardType.fire,
+        likelihood: 3,
+        impact: 5,
+        severity: RiskLevel.high,
+        priority: TaskPriority.high,
+        mitigation: 'Relocate pallet staging and enforce zero-storage floor markings.',
+        createdAt: now.subtract(const Duration(days: 6)),
+      ),
+      HazardRisk(
+        id: 'rsk-3',
+        projectId: 'prj-3',
+        title: 'Unbraced tall shelving in Store Room C',
+        hazard: HazardType.earthquake,
+        likelihood: 3,
+        impact: 4,
+        severity: RiskLevel.medium,
+        priority: TaskPriority.medium,
+        mitigation: 'Bolt shelving to masonry wall with L-brackets.',
+        createdAt: now.subtract(const Duration(days: 2)),
+      ),
+    ];
+  }
+
+  static List<SafetyInspection> initialInspections() {
+    final now = DateTime.now();
+    return <SafetyInspection>[
+      SafetyInspection(
+        id: 'ins-1',
+        projectId: 'prj-1',
+        title: 'Monthly Fire & Life Safety Walkthrough',
+        inspectorName: 'Safora Admin',
+        location: 'Block B Logistics Hub',
+        date: now.subtract(const Duration(days: 2)),
+        items: const <InspectionCheckItem>[
+          InspectionCheckItem(
+            label: 'Fire extinguishers pressurized & tagged',
+            result: InspectionResult.pass,
+          ),
+          InspectionCheckItem(
+            label: 'Emergency exit corridors clear',
+            result: InspectionResult.needsAction,
+          ),
+          InspectionCheckItem(
+            label: 'Smoke detectors tested',
+            result: InspectionResult.pass,
+          ),
+        ],
+        correctiveAction: 'Remove two pallets blocking East Exit B within 24 hours.',
+        overallResult: InspectionResult.needsAction,
+        notes: 'Follow-up check scheduled with shift supervisor.',
+      ),
+    ];
+  }
+
+  static List<IncidentReport> initialIncidents() {
+    final now = DateTime.now();
+    return <IncidentReport>[
+      IncidentReport(
+        id: 'inc-seed-1',
+        title: 'Standing water near South Gate drain',
+        hazard: HazardType.flood,
+        severity: AlertSeverity.warning,
+        location: 'South Coastal Ward',
+        description: 'Drain cover clogged with leaves; water pooling along walkway.',
+        status: IncidentStatus.monitoring,
+        createdAt: now.subtract(const Duration(hours: 8)),
       ),
     ];
   }

@@ -17,6 +17,7 @@ void main() {
     test('loads starter offline seed data and computes initial score', () {
       expect(controller.initialized, isTrue);
       expect(controller.checklist, isNotEmpty);
+      expect(controller.actions, isNotEmpty);
       expect(controller.kitItems, isNotEmpty);
       expect(controller.drills, isNotEmpty);
       expect(controller.guides, isNotEmpty);
@@ -35,6 +36,59 @@ void main() {
       controller.toggleKitItem(unpackedItem.id);
 
       expect(controller.overallScorePercent, greaterThan(initialScore));
+    });
+
+    test('action plan tracks priority, deadline, completion, and persistence',
+        () async {
+      final dueDate = DateTime(2026, 12, 30);
+      controller.addAction(
+        title: 'Review evacuation route',
+        description: 'Confirm the alternate route is clear.',
+        priority: ActionPriority.high,
+        dueDate: dueDate,
+      );
+
+      final created = controller.actions.first;
+      expect(created.title, 'Review evacuation route');
+      expect(created.priority, ActionPriority.high);
+      expect(created.dueDate, dueDate);
+      expect(controller.pendingActionCount, greaterThan(0));
+
+      controller.toggleActionCompleted(created.id);
+      expect(controller.actions.first.completed, isTrue);
+
+      final reloaded = SaforaController(storage: storage);
+      await reloaded.load();
+      final restored = reloaded.actions.firstWhere((item) => item.id == created.id);
+      expect(restored.completed, isTrue);
+      expect(restored.priority, ActionPriority.high);
+      expect(restored.dueDate, dueDate);
+
+      reloaded.deleteAction(created.id);
+      expect(reloaded.actions.any((item) => item.id == created.id), isFalse);
+    });
+
+    test('actions are not overdue until the day after their deadline', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final dueToday = ActionTask(
+        id: 'today',
+        title: 'Due today',
+        description: '',
+        priority: ActionPriority.medium,
+        dueDate: today,
+      );
+      final overdue = ActionTask(
+        id: 'yesterday',
+        title: 'Past due',
+        description: '',
+        priority: ActionPriority.high,
+        dueDate: today.subtract(const Duration(days: 1)),
+      );
+
+      expect(dueToday.isOverdue, isFalse);
+      expect(overdue.isOverdue, isTrue);
+      expect(overdue.copyWith(completed: true).isOverdue, isFalse);
     });
 
     test('adds and deletes custom checklist task and persists offline', () async {
@@ -132,6 +186,121 @@ void main() {
       expect(controller.contacts, isEmpty);
       expect(controller.reviewedGuideIds, isEmpty);
       expect(controller.profile.displayName, 'Safety Explorer');
+    });
+
+    test('authenticates Admin/User with SHA-256 and enforces RBAC', () {
+      expect(controller.isAuthenticated, isFalse);
+
+      final badLogin = controller.login(
+        email: 'admin@safora.app',
+        password: 'wrong',
+      );
+      expect(badLogin.success, isFalse);
+
+      final userLogin = controller.login(
+        email: 'user@safora.app',
+        password: 'User@123',
+      );
+      expect(userLogin.success, isTrue);
+      expect(controller.isAdmin, isFalse);
+      expect(controller.canManageUsers, isFalse);
+
+      controller.logout();
+      expect(controller.isAuthenticated, isFalse);
+
+      final adminLogin = controller.login(
+        email: 'admin@safora.app',
+        password: 'Admin@123',
+      );
+      expect(adminLogin.success, isTrue);
+      expect(controller.isAdmin, isTrue);
+      expect(controller.canManageProjects, isTrue);
+    });
+
+    test('registers new user and prevents duplicate email', () {
+      final res = controller.register(
+        name: 'Kiran Rao',
+        email: 'kiran@safora.app',
+        password: 'Password123',
+        department: 'Safety Audit',
+      );
+      expect(res.success, isTrue);
+      expect(controller.isAuthenticated, isTrue);
+      expect(controller.currentUser?.name, 'Kiran Rao');
+
+      final dup = controller.register(
+        name: 'Kiran Duplicate',
+        email: 'kiran@safora.app',
+        password: 'Password123',
+      );
+      expect(dup.success, isFalse);
+    });
+
+    test('manages projects, milestones, tasks, risks, inspections, and search', () {
+      controller.login(email: 'admin@safora.app', password: 'Admin@123');
+      final initialProjects = controller.projects.length;
+
+      controller.saveProject(
+        name: 'Substation Safety Audit',
+        description: 'Inspect grounding and fire suppression.',
+        location: 'Grid Station 2',
+        status: ProjectStatus.active,
+        assignedUserIds: const <String>['usr-admin'],
+        targetDate: DateTime.now().add(const Duration(days: 15)),
+      );
+      expect(controller.projects.length, initialProjects + 1);
+      final createdProject = controller.projects.first;
+
+      controller.addMilestone(
+        projectId: createdProject.id,
+        title: 'Thermal imaging scan',
+        dueDate: DateTime.now().add(const Duration(days: 5)),
+      );
+      expect(controller.projects.first.milestones.length, 1);
+
+      controller.saveTask(
+        projectId: createdProject.id,
+        title: 'Lockout-tagout verification',
+        description: 'Verify LOTO kits at panel B.',
+        priority: TaskPriority.critical,
+        status: TaskStatus.ongoing,
+        assigneeId: 'usr-user',
+        dueDate: DateTime.now().add(const Duration(days: 2)),
+      );
+      expect(
+        controller.tasks.any((t) => t.title == 'Lockout-tagout verification'),
+        isTrue,
+      );
+
+      controller.saveRisk(
+        projectId: createdProject.id,
+        title: 'Arc flash exposure',
+        hazard: HazardType.fire,
+        likelihood: 3,
+        impact: 5,
+        severity: RiskLevel.high,
+        priority: TaskPriority.high,
+        mitigation: 'Require arc-rated PPE.',
+      );
+      expect(controller.risks.first.riskScore, 15);
+
+      controller.addInspection(
+        projectId: createdProject.id,
+        title: 'Panel B Inspection',
+        location: 'Grid Station 2',
+        items: const <InspectionCheckItem>[
+          InspectionCheckItem(
+            label: 'Insulated mats placed',
+            result: InspectionResult.needsAction,
+          ),
+        ],
+        correctiveAction: 'Replace worn rubber mat.',
+      );
+      expect(controller.inspections.first.overallResult,
+          InspectionResult.needsAction);
+
+      final hits = controller.globalSearch('Substation');
+      expect(hits, isNotEmpty);
     });
   });
 }

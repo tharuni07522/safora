@@ -7,9 +7,14 @@ import '../widgets/safora_card.dart';
 
 /// App settings screen for local profile, appearance mode, and data reset.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.controller});
+  const SettingsScreen({
+    super.key,
+    required this.controller,
+    required this.onOpenAdmin,
+  });
 
   final SaforaController controller;
+  final VoidCallback onOpenAdmin;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -100,6 +105,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const SizedBox(height: 20),
               Text(
+                'Administration',
+                style: textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              SaforaCard(
+                onTap: widget.onOpenAdmin,
+                child: const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.admin_panel_settings_outlined),
+                  title: Text(
+                    'Management workspace',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    'Review safety reports, readiness tasks, and action plans on this device.',
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
                 'Appearance',
                 style: textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700),
@@ -148,6 +175,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
+              if (controller.currentUser != null) ...<Widget>[
+                Text(
+                  'Account & Access',
+                  style: textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                SaforaCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        controller.currentUser!.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${controller.currentUser!.email} • Role: ${controller.currentUser!.role.label}',
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            controller.logout();
+                            Navigator.of(context).pop();
+                          },
+                          icon: const Icon(Icons.logout_rounded),
+                          label: const Text('Sign Out'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
               Text(
                 'About Safora',
                 style: textTheme.titleMedium
