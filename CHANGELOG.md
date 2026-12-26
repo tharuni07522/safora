@@ -4,6 +4,21 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9b017e7] - 2026-12-26 12:35:19 IST
+
+- **Progression**: `ac9dc51` --> `9b017e7`
+- **Old Commit Hash**: `ac9dc51`
+- **New Commit Hash**: `9b017e7`
+- **Timestamp (IST)**: `2026-12-26 12:35:19 IST`
+- **Commit Message**: `fix(safora): remove duplicate ActionTask, make onOpenAdmin optional, and update controller tests`
+
+### Progression Summary
+Removed the duplicate legacy `ActionPriority` and `ActionTask` class from `safora_models.dart` that collided with the upgraded project task model.
+Made `onOpenAdmin` optional on `SettingsScreen` so `app.dart` routes compile cleanly.
+Updated `safora_controller_test.dart` to test `controller.tasks` and `ActionTask.effectiveStatus` instead of legacy `actions` / `ActionPriority`.
+
+---
+
 ## [3e6cf6e] - 2026-12-26 12:24:29 IST
 
 - **Progression**: `b30917a` --> `3e6cf6e`
