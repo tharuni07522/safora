@@ -4,6 +4,20 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [3e6cf6e] - 2026-12-26 12:24:29 IST
+
+- **Progression**: `b30917a` --> `3e6cf6e`
+- **Old Commit Hash**: `b30917a`
+- **New Commit Hash**: `3e6cf6e`
+- **Timestamp (IST)**: `2026-12-26 12:24:29 IST`
+- **Commit Message**: `fix(ci): resolve prefer_final_locals lints and configure analyzer step`
+
+### Progression Summary
+Replaced non-reassigned `var` locals with `final` in `projects_screen.dart` and `safety_ops_screen.dart` to satisfy `prefer_final_locals`.
+Updated `.github/workflows/build-apk.yml` to run `flutter analyze --no-fatal-infos` so info-level style hints do not block warning/error checks or APK builds.
+
+---
+
 ## [5c1738a] - 2026-12-26 11:50:02 IST
 
 - **Progression**: `b154f1b` --> `5c1738a`
