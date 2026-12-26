@@ -2,7 +2,7 @@
 
 - **App Name:** Safora
 - **App ID:** `com.safora.safety`
-- **Repository:** <https://github.com/SOCS-Elite-WR-2027/Common-Template.git>
+- **Repository:** <https://github.com/tharuni07522/safora.git>
 
 ---
 
@@ -67,14 +67,14 @@ App Launch (main.dart)
 
 ---
 
-## Downloadable APK (GitHub Actions)
+## Downloadable APK (GitHub Releases & Actions)
 
 Every push to `main` (or manual `workflow_dispatch`) triggers [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml), which:
 1. Generates Android platform scaffolding (`com.safora.safety`).
-2. Runs `flutter pub get`, `flutter analyze`, and `flutter test`.
+2. Runs `flutter pub get`, `flutter analyze --no-fatal-infos`, and `flutter test`.
 3. Builds `app-release.apk` (`flutter build apk --release`).
-4. Uploads **`safora-release-apk`** as a downloadable GitHub Actions artifact (and attaches it to a GitHub Release on version tags `v*`).
+4. Publishes **`safora-release.apk`** directly on the **GitHub Releases** page (and also uploads `safora-release-apk` as a workflow artifact).
 
 **To download the APK:**
-1. Open the repository on GitHub → **Actions** tab → select the latest **Build Safora Release APK** run.
-2. Scroll to **Artifacts** and click **`safora-release-apk`** to download the `.apk`.
+1. Open <https://github.com/tharuni07522/safora/releases>
+2. Click the latest **Safora Release APK (Latest)** release and download **`safora-release.apk`** under **Assets**.
