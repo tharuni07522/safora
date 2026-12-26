@@ -4,6 +4,22 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [5c1738a] - 2026-12-26 11:50:02 IST
+
+- **Progression**: `b154f1b` --> `5c1738a`
+- **Old Commit Hash**: `b154f1b`
+- **New Commit Hash**: `5c1738a`
+- **Timestamp (IST)**: `2026-12-26 11:50:02 IST`
+- **Commit Message**: `feat(safora): complete safety management system, RBAC auth, charts, README, and APK workflow`
+
+### Progression Summary
+Implemented pure-Dart salted SHA-256 authentication (`auth_security.dart`), login/registration (`login_screen.dart`), and Admin/User RBAC.
+Added Projects & Action Plans (`projects_screen.dart`), Safety Operations (`safety_ops_screen.dart` for hazards/risks, inspections, alerts, and incidents), Admin Console (`admin_screen.dart`), interactive charts (`safora_charts.dart`), and global search (`global_search_sheet.dart`).
+Updated `README.md` with App Name, App ID (`com.safora.safety`), features, end-users, and technical flow, and added `.github/workflows/build-apk.yml` for automated APK builds.
+Extended unit and widget tests (`safora_controller_test.dart`, `widget_test.dart`) to cover RBAC, CRUD, inspections, and navigation.
+
+---
+
 ## [9711d89] - 2026-12-24 14:29:41 IST
 
 - **Progression**: `dffaec9` --> `9711d89`
