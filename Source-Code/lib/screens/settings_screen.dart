@@ -10,11 +10,11 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.controller,
-    required this.onOpenAdmin,
+    this.onOpenAdmin,
   });
 
   final SaforaController controller;
-  final VoidCallback onOpenAdmin;
+  final VoidCallback? onOpenAdmin;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();

@@ -17,7 +17,7 @@ void main() {
     test('loads starter offline seed data and computes initial score', () {
       expect(controller.initialized, isTrue);
       expect(controller.checklist, isNotEmpty);
-      expect(controller.actions, isNotEmpty);
+      expect(controller.tasks, isNotEmpty);
       expect(controller.kitItems, isNotEmpty);
       expect(controller.drills, isNotEmpty);
       expect(controller.guides, isNotEmpty);
@@ -38,57 +38,70 @@ void main() {
       expect(controller.overallScorePercent, greaterThan(initialScore));
     });
 
-    test('action plan tracks priority, deadline, completion, and persistence',
+    test('action tasks track priority, deadline, status, and persistence',
         () async {
       final dueDate = DateTime(2026, 12, 30);
-      controller.addAction(
+      controller.saveTask(
+        projectId: controller.projects.first.id,
         title: 'Review evacuation route',
         description: 'Confirm the alternate route is clear.',
-        priority: ActionPriority.high,
+        priority: TaskPriority.high,
+        status: TaskStatus.pending,
+        assigneeId: controller.users.first.id,
         dueDate: dueDate,
       );
 
-      final created = controller.actions.first;
+      final created = controller.tasks.first;
       expect(created.title, 'Review evacuation route');
-      expect(created.priority, ActionPriority.high);
+      expect(created.priority, TaskPriority.high);
       expect(created.dueDate, dueDate);
-      expect(controller.pendingActionCount, greaterThan(0));
 
-      controller.toggleActionCompleted(created.id);
-      expect(controller.actions.first.completed, isTrue);
+      controller.updateTaskStatus(created.id, TaskStatus.completed);
+      expect(controller.tasks.first.status, TaskStatus.completed);
 
       final reloaded = SaforaController(storage: storage);
       await reloaded.load();
-      final restored = reloaded.actions.firstWhere((item) => item.id == created.id);
-      expect(restored.completed, isTrue);
-      expect(restored.priority, ActionPriority.high);
+      final restored = reloaded.tasks.firstWhere((item) => item.id == created.id);
+      expect(restored.status, TaskStatus.completed);
+      expect(restored.priority, TaskPriority.high);
       expect(restored.dueDate, dueDate);
 
-      reloaded.deleteAction(created.id);
-      expect(reloaded.actions.any((item) => item.id == created.id), isFalse);
+      reloaded.deleteTask(created.id);
+      expect(reloaded.tasks.any((item) => item.id == created.id), isFalse);
     });
 
-    test('actions are not overdue until the day after their deadline', () {
+    test('tasks are not overdue until the day after their deadline', () {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
       final dueToday = ActionTask(
         id: 'today',
+        projectId: 'prj-1',
         title: 'Due today',
         description: '',
-        priority: ActionPriority.medium,
+        priority: TaskPriority.medium,
+        status: TaskStatus.pending,
+        assigneeId: 'usr-user',
         dueDate: today,
+        createdAt: today,
       );
       final overdue = ActionTask(
         id: 'yesterday',
+        projectId: 'prj-1',
         title: 'Past due',
         description: '',
-        priority: ActionPriority.high,
+        priority: TaskPriority.high,
+        status: TaskStatus.pending,
+        assigneeId: 'usr-user',
         dueDate: today.subtract(const Duration(days: 1)),
+        createdAt: today.subtract(const Duration(days: 2)),
       );
 
-      expect(dueToday.isOverdue, isFalse);
-      expect(overdue.isOverdue, isTrue);
-      expect(overdue.copyWith(completed: true).isOverdue, isFalse);
+      expect(dueToday.effectiveStatus(now), TaskStatus.pending);
+      expect(overdue.effectiveStatus(now), TaskStatus.overdue);
+      expect(
+        overdue.copyWith(status: TaskStatus.completed).effectiveStatus(now),
+        TaskStatus.completed,
+      );
     });
 
     test('adds and deletes custom checklist task and persists offline', () async {
