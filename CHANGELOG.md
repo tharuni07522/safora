@@ -4,6 +4,20 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [9f7f6df] - 2026-12-26 12:44:39 IST
+
+- **Progression**: `d1f90a8` --> `9f7f6df`
+- **Old Commit Hash**: `d1f90a8`
+- **New Commit Hash**: `9f7f6df`
+- **Timestamp (IST)**: `2026-12-26 12:44:39 IST`
+- **Commit Message**: `ci(release): publish safora-release.apk to GitHub Releases`
+
+### Progression Summary
+Added `permissions: contents: write` and `softprops/action-gh-release@v2` to `.github/workflows/build-apk.yml` so every successful build publishes `safora-release.apk` directly on the GitHub Releases page (`v1.0.0-latest`).
+Updated `README.md` repository URL and APK download instructions to point to `https://github.com/tharuni07522/safora/releases`.
+
+---
+
 ## [9b017e7] - 2026-12-26 12:35:19 IST
 
 - **Progression**: `ac9dc51` --> `9b017e7`
