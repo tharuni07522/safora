@@ -4,6 +4,21 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [a18c10a] - 2026-12-26 14:11:37 IST
+
+- **Progression**: `fadbae9` --> `a18c10a`
+- **Old Commit Hash**: `fadbae9`
+- **New Commit Hash**: `a18c10a`
+- **Timestamp (IST)**: `2026-12-26 14:11:37 IST`
+- **Commit Message**: `fix(safora): remove legacy initialActions, fix risk row overflow, and pass all tests`
+
+### Progression Summary
+Removed legacy `initialActions()` from `seed_data.dart` so `flutter analyze --no-fatal-infos` reports 0 issues.
+Wrapped the risk metadata text in `Expanded` in `safety_ops_screen.dart` to eliminate horizontal `RenderFlex` overflow on narrow screens.
+Updated `widget_test.dart` dashboard assertion and verified all 15 unit and widget tests pass locally with Flutter 3.27.4.
+
+---
+
 ## [9f7f6df] - 2026-12-26 12:44:39 IST
 
 - **Progression**: `d1f90a8` --> `9f7f6df`
