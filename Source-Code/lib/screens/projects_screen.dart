@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/safora_models.dart';
 import '../state/safora_controller.dart';
@@ -23,6 +24,8 @@ class ProjectsScreen extends StatefulWidget {
 
 class _ProjectsScreenState extends State<ProjectsScreen> {
   int _sectionIndex = 0; // 0 = Projects, 1 = Tasks & Action Plan
+  ProjectStatus? _projectStatusFilter;
+  String _projectSortBy = 'targetDate'; // targetDate | progress | name
   TaskStatus? _statusFilter;
   TaskPriority? _priorityFilter;
   String _sortBy = 'dueDate'; // dueDate | priority | title
@@ -38,6 +41,11 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
       appBar: AppBar(
         title: const Text('Projects & Action Plans'),
         actions: <Widget>[
+          IconButton(
+            tooltip: 'Export Report / CSV',
+            onPressed: _openExportDialog,
+            icon: const Icon(Icons.download_outlined),
+          ),
           IconButton(
             tooltip: 'Global Search',
             onPressed: widget.onOpenSearch,
@@ -139,16 +147,76 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
 
   Widget _buildProjectsList(TextTheme textTheme) {
     final colorScheme = Theme.of(context).colorScheme;
-    final projects = controller.projects;
-    if (projects.isEmpty) {
-      return const Center(child: Text('No safety projects yet.'));
-    }
+    final projects = controller.projects.where((p) {
+      if (_projectStatusFilter != null && p.status != _projectStatusFilter) {
+        return false;
+      }
+      return true;
+    }).toList()
+      ..sort((a, b) {
+        if (_projectSortBy == 'progress') {
+          return controller
+              .projectProgressPercent(b.id)
+              .compareTo(controller.projectProgressPercent(a.id));
+        }
+        if (_projectSortBy == 'name') {
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        }
+        return a.targetDate.compareTo(b.targetDate);
+      });
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-      itemCount: projects.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, index) {
+    return Column(
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          child: Row(
+            children: <Widget>[
+              DropdownButton<ProjectStatus?>(
+                value: _projectStatusFilter,
+                hint: const Text('Status'),
+                items: <DropdownMenuItem<ProjectStatus?>>[
+                  const DropdownMenuItem<ProjectStatus?>(
+                    value: null,
+                    child: Text('All Statuses'),
+                  ),
+                  ...ProjectStatus.values.map(
+                    (s) => DropdownMenuItem<ProjectStatus?>(
+                      value: s,
+                      child: Text(s.label),
+                    ),
+                  ),
+                ],
+                onChanged: (val) => setState(() => _projectStatusFilter = val),
+              ),
+              const Spacer(),
+              DropdownButton<String>(
+                value: _projectSortBy,
+                items: const <DropdownMenuItem<String>>[
+                  DropdownMenuItem(
+                    value: 'targetDate',
+                    child: Text('Sort: Target Date'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'progress',
+                    child: Text('Sort: Progress'),
+                  ),
+                  DropdownMenuItem(value: 'name', child: Text('Sort: Name')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _projectSortBy = val);
+                },
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: projects.isEmpty
+              ? const Center(child: Text('No matching safety projects found.'))
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                  itemCount: projects.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
         final project = projects[index];
         final percent = controller.projectProgressPercent(project.id);
         final progress = controller.projectProgress(project.id);
@@ -288,6 +356,57 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
           ),
         );
       },
+    ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openExportDialog() async {
+    final report = controller.exportProjectCompletionReport();
+    final csv = controller.exportCsvReport();
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Project Reports & CSV Export'),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            report,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Close'),
+          ),
+          OutlinedButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: csv));
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('CSV report copied to clipboard')),
+              );
+            },
+            icon: const Icon(Icons.table_chart_outlined, size: 18),
+            label: const Text('Copy CSV'),
+          ),
+          FilledButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: report));
+              Navigator.of(dialogContext).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Completion report copied to clipboard'),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy_all_outlined, size: 18),
+            label: const Text('Copy Report'),
+          ),
+        ],
+      ),
     );
   }
 

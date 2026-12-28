@@ -315,5 +315,52 @@ void main() {
       final hits = controller.globalSearch('Substation');
       expect(hits, isNotEmpty);
     });
+
+    test('supports password recovery, profile update, subtasks, and exports', () {
+      final resetBad = controller.resetPassword(
+        email: 'missing@safora.app',
+        newPassword: 'NewPassword1',
+      );
+      expect(resetBad.success, isFalse);
+
+      final resetOk = controller.resetPassword(
+        email: 'user@safora.app',
+        newPassword: 'NewUser@123',
+      );
+      expect(resetOk.success, isTrue);
+
+      final loginNew = controller.login(
+        email: 'user@safora.app',
+        password: 'NewUser@123',
+      );
+      expect(loginNew.success, isTrue);
+      expect(controller.sessionStartedAt, isNotNull);
+
+      controller.updateCurrentUserProfile(
+        name: 'Arjun M.',
+        department: 'Emergency Response',
+        phone: '9876500000',
+        avatarColorValue: 0xFF0284C7,
+      );
+      expect(controller.currentUser?.name, 'Arjun M.');
+      expect(controller.currentUser?.initials, 'AM');
+
+      final firstTask = controller.checklist.first;
+      controller.addChecklistSubtask(
+        checklistId: firstTask.id,
+        title: 'Double-check laminated card',
+      );
+      expect(controller.checklist.first.subtasks.length, 1);
+
+      final subId = controller.checklist.first.subtasks.first.id;
+      controller.toggleChecklistSubtask(firstTask.id, subId);
+      expect(controller.checklist.first.subtasks.first.completed, isTrue);
+
+      expect(controller.complianceScorePercent, inInclusiveRange(0, 100));
+      final csv = controller.exportCsvReport();
+      expect(csv, contains('Type,Title,Project,Status/Severity'));
+      final report = controller.exportProjectCompletionReport();
+      expect(report, contains('SAFORA PROJECT & SAFETY COMPLIANCE REPORT'));
+    });
   });
 }

@@ -1381,7 +1381,7 @@ class SaforaController extends ChangeNotifier {
     }
     buffer
       ..writeln('')
-      ..writeln('OPEN RISKS (${openRisksCount}):');
+      ..writeln('OPEN RISKS ($openRisksCount):');
     for (final r in _risks.where((r) => !r.resolved)) {
       buffer.writeln(
         '- ${r.title} [${r.severity.label}, Score ${r.riskScore}/25] — Mitigation: ${r.mitigation}',
