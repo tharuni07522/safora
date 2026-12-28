@@ -186,25 +186,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Text(
-                        controller.currentUser!.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${controller.currentUser!.email} • Role: ${controller.currentUser!.role.label}',
+                      Row(
+                        children: <Widget>[
+                          CircleAvatar(
+                            radius: 26,
+                            backgroundColor: Color(
+                              controller.currentUser!.avatarColorValue,
+                            ),
+                            backgroundImage:
+                                controller.currentUser!.photoUrl.isNotEmpty
+                                    ? NetworkImage(
+                                        controller.currentUser!.photoUrl,
+                                      )
+                                    : null,
+                            onBackgroundImageError:
+                                controller.currentUser!.photoUrl.isNotEmpty
+                                    ? (_, __) {}
+                                    : null,
+                            child: controller.currentUser!.photoUrl.isEmpty
+                                ? Text(
+                                    controller.currentUser!.initials,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  controller.currentUser!.name,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  '${controller.currentUser!.email} • ${controller.currentUser!.role.label}',
+                                ),
+                                Text(
+                                  'Dept: ${controller.currentUser!.department}'
+                                  '${controller.currentUser!.phone.isNotEmpty ? ' • ${controller.currentUser!.phone}' : ''}',
+                                  style: textTheme.bodySmall,
+                                ),
+                                if (controller.sessionStartedAt != null)
+                                  Text(
+                                    'Session active since ${controller.sessionStartedAt!.toLocal().toString().substring(0, 16)}',
+                                    style: textTheme.labelSmall,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            controller.logout();
-                            Navigator.of(context).pop();
-                          },
-                          icon: const Icon(Icons.logout_rounded),
-                          label: const Text('Sign Out'),
-                        ),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: FilledButton.tonalIcon(
+                              onPressed: () => _openEditAccountDialog(context),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Edit Profile & Photo'),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                controller.logout();
+                                Navigator.of(context).pop();
+                              },
+                              icon: const Icon(Icons.logout_rounded),
+                              label: const Text('Sign Out'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -261,6 +320,116 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _openEditAccountDialog(BuildContext context) async {
+    final user = controller.currentUser;
+    if (user == null) return;
+    final nameCtrl = TextEditingController(text: user.name);
+    final deptCtrl = TextEditingController(text: user.department);
+    final phoneCtrl = TextEditingController(text: user.phone);
+    final photoCtrl = TextEditingController(text: user.photoUrl);
+    var selectedColor = user.avatarColorValue;
+    const palette = <int>[
+      0xFF0F766E,
+      0xFF0284C7,
+      0xFF7C3AED,
+      0xFFDC2626,
+      0xFFD97706,
+      0xFF16A34A,
+    ];
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Edit Profile & Avatar'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Full Name'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: deptCtrl,
+                  decoration: const InputDecoration(labelText: 'Department'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Phone Number'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: photoCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Profile Photo URL (optional)',
+                    hintText: 'https://...',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Avatar Accent Color',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: palette
+                      .map(
+                        (hex) => GestureDetector(
+                          onTap: () =>
+                              setDialogState(() => selectedColor = hex),
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: Color(hex),
+                              shape: BoxShape.circle,
+                              border: selectedColor == hex
+                                  ? Border.all(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface,
+                                      width: 2.5,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                controller.updateCurrentUserProfile(
+                  name: nameCtrl.text,
+                  department: deptCtrl.text,
+                  phone: phoneCtrl.text,
+                  avatarColorValue: selectedColor,
+                  photoUrl: photoCtrl.text,
+                );
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

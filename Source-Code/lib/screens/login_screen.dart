@@ -73,6 +73,102 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _openPasswordRecoveryDialog() async {
+    final emailCtrl = TextEditingController(text: _emailController.text.trim());
+    final newPassCtrl = TextEditingController();
+    final confirmPassCtrl = TextEditingController();
+    String? dialogError;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Reset Password'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Text(
+                  'Enter your registered email and choose a new password (min 6 characters).',
+                  style: TextStyle(fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Registered Email',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newPassCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'New Password',
+                    prefixIcon: Icon(Icons.lock_reset_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmPassCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm Password',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                ),
+                if (dialogError != null) ...<Widget>[
+                  const SizedBox(height: 10),
+                  Text(
+                    dialogError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (newPassCtrl.text != confirmPassCtrl.text) {
+                  setDialogState(() => dialogError = 'Passwords do not match.');
+                  return;
+                }
+                final result = widget.controller.resetPassword(
+                  email: emailCtrl.text,
+                  newPassword: newPassCtrl.text,
+                );
+                if (result.success) {
+                  Navigator.of(dialogContext).pop();
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Password updated. You can now sign in.'),
+                    ),
+                  );
+                } else {
+                  setDialogState(
+                    () => dialogError = result.error ?? 'Could not reset password.',
+                  );
+                }
+              },
+              child: const Text('Update Password'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -240,6 +336,16 @@ class _LoginScreenState extends State<LoginScreen> {
                               _isRegisterMode ? 'Create Account' : 'Sign In',
                             ),
                           ),
+                          if (!_isRegisterMode) ...<Widget>[
+                            const SizedBox(height: 6),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: _openPasswordRecoveryDialog,
+                                child: const Text('Forgot password?'),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

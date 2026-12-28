@@ -189,6 +189,43 @@ class UserProfile {
   }
 }
 
+/// Subtask nested inside a [ChecklistItem].
+class ChecklistSubtask {
+  const ChecklistSubtask({
+    required this.id,
+    required this.title,
+    this.completed = false,
+  });
+
+  final String id;
+  final String title;
+  final bool completed;
+
+  ChecklistSubtask copyWith({String? title, bool? completed}) {
+    return ChecklistSubtask(
+      id: id,
+      title: title ?? this.title,
+      completed: completed ?? this.completed,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'title': title,
+      'completed': completed,
+    };
+  }
+
+  factory ChecklistSubtask.fromJson(Map<String, dynamic> json) {
+    return ChecklistSubtask(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      completed: json['completed'] as bool? ?? false,
+    );
+  }
+}
+
 /// A single actionable item in the preparedness checklist.
 class ChecklistItem {
   const ChecklistItem({
@@ -199,6 +236,7 @@ class ChecklistItem {
     required this.phase,
     this.completed = false,
     this.isCustom = false,
+    this.subtasks = const <ChecklistSubtask>[],
   });
 
   final String id;
@@ -208,6 +246,7 @@ class ChecklistItem {
   final DisasterPhase phase;
   final bool completed;
   final bool isCustom;
+  final List<ChecklistSubtask> subtasks;
 
   ChecklistItem copyWith({
     String? title,
@@ -215,6 +254,7 @@ class ChecklistItem {
     HazardType? hazard,
     DisasterPhase? phase,
     bool? completed,
+    List<ChecklistSubtask>? subtasks,
   }) {
     return ChecklistItem(
       id: id,
@@ -224,6 +264,7 @@ class ChecklistItem {
       phase: phase ?? this.phase,
       completed: completed ?? this.completed,
       isCustom: isCustom,
+      subtasks: subtasks ?? this.subtasks,
     );
   }
 
@@ -236,10 +277,12 @@ class ChecklistItem {
       'phase': phase.name,
       'completed': completed,
       'isCustom': isCustom,
+      'subtasks': subtasks.map((s) => s.toJson()).toList(),
     };
   }
 
   factory ChecklistItem.fromJson(Map<String, dynamic> json) {
+    final rawSubtasks = json['subtasks'] as List<dynamic>? ?? const <dynamic>[];
     return ChecklistItem(
       id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
@@ -248,6 +291,11 @@ class ChecklistItem {
       phase: DisasterPhase.fromName(json['phase'] as String?),
       completed: json['completed'] as bool? ?? false,
       isCustom: json['isCustom'] as bool? ?? false,
+      subtasks: rawSubtasks
+          .whereType<Map<String, dynamic>>()
+          .map(ChecklistSubtask.fromJson)
+          .where((s) => s.id.isNotEmpty && s.title.isNotEmpty)
+          .toList(),
     );
   }
 }
@@ -642,6 +690,9 @@ class AppUser {
     required this.passwordHash,
     required this.role,
     this.department = 'Field Operations',
+    this.phone = '',
+    this.avatarColorValue = 0xFF0F766E,
+    this.photoUrl = '',
     this.active = true,
     required this.createdAt,
   });
@@ -652,8 +703,18 @@ class AppUser {
   final String passwordHash;
   final UserRole role;
   final String department;
+  final String phone;
+  final int avatarColorValue;
+  final String photoUrl;
   final bool active;
   final DateTime createdAt;
+
+  String get initials {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'U';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
 
   AppUser copyWith({
     String? name,
@@ -661,6 +722,9 @@ class AppUser {
     String? passwordHash,
     UserRole? role,
     String? department,
+    String? phone,
+    int? avatarColorValue,
+    String? photoUrl,
     bool? active,
   }) {
     return AppUser(
@@ -670,6 +734,9 @@ class AppUser {
       passwordHash: passwordHash ?? this.passwordHash,
       role: role ?? this.role,
       department: department ?? this.department,
+      phone: phone ?? this.phone,
+      avatarColorValue: avatarColorValue ?? this.avatarColorValue,
+      photoUrl: photoUrl ?? this.photoUrl,
       active: active ?? this.active,
       createdAt: createdAt,
     );
@@ -683,6 +750,9 @@ class AppUser {
       'passwordHash': passwordHash,
       'role': role.name,
       'department': department,
+      'phone': phone,
+      'avatarColorValue': avatarColorValue,
+      'photoUrl': photoUrl,
       'active': active,
       'createdAt': createdAt.toIso8601String(),
     };
@@ -696,6 +766,9 @@ class AppUser {
       passwordHash: json['passwordHash'] as String? ?? '',
       role: UserRole.fromName(json['role'] as String?),
       department: json['department'] as String? ?? 'Field Operations',
+      phone: json['phone'] as String? ?? '',
+      avatarColorValue: json['avatarColorValue'] as int? ?? 0xFF0F766E,
+      photoUrl: json['photoUrl'] as String? ?? '',
       active: json['active'] as bool? ?? true,
       createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),

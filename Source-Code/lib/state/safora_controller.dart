@@ -67,6 +67,7 @@ class SaforaController extends ChangeNotifier {
   List<CheckInRecord> _checkIns;
   List<AppUser> _users;
   String? _currentUserId;
+  DateTime? _sessionStartedAt;
   List<SafetyProject> _projects;
   List<ActionTask> _tasks;
   List<HazardRisk> _risks;
@@ -109,6 +110,37 @@ class SaforaController extends ChangeNotifier {
   bool get isAdmin => currentUser?.role == UserRole.admin;
   bool get canManageProjects => isAdmin;
   bool get canManageUsers => isAdmin;
+  DateTime? get sessionStartedAt => _sessionStartedAt;
+
+  /// Compliance percentage combining inspections passed, mitigated risks,
+  /// completed tasks, and overall readiness.
+  int get complianceScorePercent {
+    final insTotal = _inspections.length;
+    final insScore = insTotal == 0
+        ? 1.0
+        : _inspections
+                .where(
+                  (i) =>
+                      i.overallResult == InspectionResult.pass ||
+                      i.correctiveDone,
+                )
+                .length /
+            insTotal;
+    final riskTotal = _risks.length;
+    final riskScore = riskTotal == 0
+        ? 1.0
+        : _risks.where((r) => r.resolved).length / riskTotal;
+    final taskTotal = _tasks.length;
+    final taskScore = taskTotal == 0
+        ? 1.0
+        : _tasks.where((t) => t.status == TaskStatus.completed).length /
+            taskTotal;
+    final combined = (insScore * 0.35) +
+        (riskScore * 0.25) +
+        (taskScore * 0.20) +
+        (overallProgress * 0.20);
+    return (combined.clamp(0.0, 1.0) * 100).round();
+  }
 
   int get unreadAlertsCount => _alerts.where((item) => !item.isRead).length;
   int get completedChecklistCount =>
@@ -353,6 +385,8 @@ class SaforaController extends ChangeNotifier {
           .toList();
     }
     _currentUserId = json['currentUserId'] as String?;
+    final rawSession = json['sessionStartedAt'] as String?;
+    _sessionStartedAt = rawSession == null ? null : DateTime.tryParse(rawSession);
 
     final rawProjects = json['projects'];
     if (rawProjects is List<dynamic>) {
@@ -471,6 +505,7 @@ class SaforaController extends ChangeNotifier {
     final payload = <String, dynamic>{
       'profile': _profile.toJson(),
       'currentUserId': _currentUserId,
+      'sessionStartedAt': _sessionStartedAt?.toIso8601String(),
       'users': _users.map((u) => u.toJson()).toList(),
       'projects': _projects.map((p) => p.toJson()).toList(),
       'tasks': _tasks.map((t) => t.toJson()).toList(),
@@ -551,9 +586,77 @@ class SaforaController extends ChangeNotifier {
 
     _updateAndSave(() {
       _currentUserId = matched!.id;
+      _sessionStartedAt = DateTime.now();
       _profile = _profile.copyWith(displayName: matched.name);
     });
     return const AuthResult(success: true);
+  }
+
+  /// Resets the password for an existing account identified by [email].
+  AuthResult resetPassword({
+    required String email,
+    required String newPassword,
+  }) {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (!AuthSecurity.isValidEmail(normalizedEmail)) {
+      return const AuthResult(
+        success: false,
+        error: 'Enter a valid registered email address.',
+      );
+    }
+    if (newPassword.length < 6) {
+      return const AuthResult(
+        success: false,
+        error: 'New password must be at least 6 characters.',
+      );
+    }
+    final index = _users.indexWhere(
+      (u) => u.email.toLowerCase() == normalizedEmail,
+    );
+    if (index == -1) {
+      return const AuthResult(
+        success: false,
+        error: 'No account found with that email address.',
+      );
+    }
+    final newHash = AuthSecurity.hashPassword(newPassword);
+    _updateAndSave(() {
+      _users = _users
+          .map(
+            (u) => u.email.toLowerCase() == normalizedEmail
+                ? u.copyWith(passwordHash: newHash)
+                : u,
+          )
+          .toList();
+    });
+    return const AuthResult(success: true);
+  }
+
+  /// Updates the currently signed-in user's editable profile details and avatar.
+  void updateCurrentUserProfile({
+    String? name,
+    String? department,
+    String? phone,
+    int? avatarColorValue,
+    String? photoUrl,
+  }) {
+    final activeId = _currentUserId;
+    if (activeId == null) return;
+    _updateAndSave(() {
+      _users = _users.map((u) {
+        if (u.id != activeId) return u;
+        return u.copyWith(
+          name: (name != null && name.trim().isNotEmpty) ? name.trim() : u.name,
+          department: department?.trim() ?? u.department,
+          phone: phone?.trim() ?? u.phone,
+          avatarColorValue: avatarColorValue ?? u.avatarColorValue,
+          photoUrl: photoUrl?.trim() ?? u.photoUrl,
+        );
+      }).toList();
+      if (name != null && name.trim().isNotEmpty) {
+        _profile = _profile.copyWith(displayName: name.trim());
+      }
+    });
   }
 
   AuthResult register({
@@ -607,6 +710,7 @@ class SaforaController extends ChangeNotifier {
       _users = <AppUser>[..._users, newUser];
       if (signInAfterRegister) {
         _currentUserId = newUser.id;
+        _sessionStartedAt = DateTime.now();
         _profile = _profile.copyWith(displayName: newUser.name);
       }
     });
@@ -616,6 +720,7 @@ class SaforaController extends ChangeNotifier {
   void logout() {
     _updateAndSave(() {
       _currentUserId = null;
+      _sessionStartedAt = null;
     });
   }
 
@@ -1184,6 +1289,105 @@ class SaforaController extends ChangeNotifier {
     _updateAndSave(() {
       _checklist = _checklist.where((item) => item.id != id).toList();
     });
+  }
+
+  void addChecklistSubtask({
+    required String checklistId,
+    required String title,
+  }) {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    _updateAndSave(() {
+      _checklist = _checklist.map((item) {
+        if (item.id != checklistId) return item;
+        return item.copyWith(
+          subtasks: <ChecklistSubtask>[
+            ...item.subtasks,
+            ChecklistSubtask(id: _generateId('sub'), title: trimmed),
+          ],
+        );
+      }).toList();
+    });
+  }
+
+  void toggleChecklistSubtask(String checklistId, String subtaskId) {
+    _updateAndSave(() {
+      _checklist = _checklist.map((item) {
+        if (item.id != checklistId) return item;
+        return item.copyWith(
+          subtasks: item.subtasks
+              .map(
+                (s) => s.id == subtaskId
+                    ? s.copyWith(completed: !s.completed)
+                    : s,
+              )
+              .toList(),
+        );
+      }).toList();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // CSV & Printable Report Exports (Pure Dart, zero heavy packages)
+  // ---------------------------------------------------------------------------
+
+  static String _csvCell(String value) {
+    final escaped = value.replaceAll('"', '""');
+    return '"$escaped"';
+  }
+
+  /// Generates a CSV export containing all projects, tasks, and risk records.
+  String exportCsvReport() {
+    final buffer = StringBuffer();
+    buffer.writeln('Type,Title,Project,Status/Severity,Owner/Hazard,Due/Score');
+    for (final p in _projects) {
+      buffer.writeln(
+        '${_csvCell('Project')},${_csvCell(p.name)},${_csvCell(p.location)},${_csvCell(p.status.label)},${_csvCell('${p.assignedUserIds.length} members')},${_csvCell('${projectProgressPercent(p.id)}%')}',
+      );
+    }
+    for (final t in _tasks) {
+      buffer.writeln(
+        '${_csvCell('Task')},${_csvCell(t.title)},${_csvCell(projectNameById(t.projectId))},${_csvCell(t.effectiveStatus().label)},${_csvCell(userNameById(t.assigneeId))},${_csvCell(_formatShortDateTime(t.dueDate))}',
+      );
+    }
+    for (final r in _risks) {
+      buffer.writeln(
+        '${_csvCell('Risk')},${_csvCell(r.title)},${_csvCell(projectNameById(r.projectId))},${_csvCell(r.severity.label)},${_csvCell(r.hazard.label)},${_csvCell('${r.riskScore}/25')}',
+      );
+    }
+    return buffer.toString();
+  }
+
+  /// Generates a structured project completion & safety compliance report.
+  String exportProjectCompletionReport() {
+    final counts = taskCountsByStatus;
+    final buffer = StringBuffer()
+      ..writeln('SAFORA PROJECT & SAFETY COMPLIANCE REPORT')
+      ..writeln('Generated: ${_formatShortDateTime(DateTime.now())}')
+      ..writeln('Safety Status: $safetyStatusLabel')
+      ..writeln('Compliance Score: $complianceScorePercent%')
+      ..writeln('Readiness Score: $overallScorePercent% ($readinessTier)')
+      ..writeln('Overall Project Completion: $overallProjectCompletionPercent%')
+      ..writeln(
+        'Tasks: Pending=${counts[TaskStatus.pending]}, Ongoing=${counts[TaskStatus.ongoing]}, Overdue=${counts[TaskStatus.overdue]}, Completed=${counts[TaskStatus.completed]}',
+      )
+      ..writeln('')
+      ..writeln('PROJECT BREAKDOWN:');
+    for (final p in _projects) {
+      final doneMs = p.milestones.where((m) => m.completed).length;
+      buffer.writeln(
+        '- ${p.name} [${p.status.label}] — ${projectProgressPercent(p.id)}% | Milestones: $doneMs/${p.milestones.length} | Team: ${p.assignedUserIds.length}',
+      );
+    }
+    buffer
+      ..writeln('')
+      ..writeln('OPEN RISKS (${openRisksCount}):');
+    for (final r in _risks.where((r) => !r.resolved)) {
+      buffer.writeln(
+        '- ${r.title} [${r.severity.label}, Score ${r.riskScore}/25] — Mitigation: ${r.mitigation}',
+      );
+    }
+    return buffer.toString();
   }
 
   // ---------------------------------------------------------------------------
