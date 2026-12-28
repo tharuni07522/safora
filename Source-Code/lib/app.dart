@@ -13,6 +13,7 @@ import 'screens/splash_screen.dart';
 import 'state/safora_controller.dart';
 import 'theme/app_theme.dart';
 import 'widgets/global_search_sheet.dart';
+import 'widgets/loading_overlay.dart';
 import 'widgets/responsive_shell.dart';
 
 /// Root widget for Safora configuring Material 3 themes, splash intro,
@@ -89,6 +90,14 @@ class _SaforaAppState extends State<SaforaApp> {
                       setState(() => _showingSplash = false);
                     }
                   },
+                );
+              }
+
+              if (!controller.initialized) {
+                return const Scaffold(
+                  body: SaforaLoadingOverlay(
+                    label: 'Initializing Safora workspace...',
+                  ),
                 );
               }
 

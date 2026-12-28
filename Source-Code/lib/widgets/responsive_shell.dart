@@ -16,8 +16,8 @@ class SaforaDestination {
 }
 
 /// Adaptive scaffold using a bottom [NavigationBar] on phones and a
-/// side [NavigationRail] on tablets/desktop web viewports.
-class ResponsiveShell extends StatelessWidget {
+/// collapsible side [NavigationRail] on tablets/desktop web viewports.
+class ResponsiveShell extends StatefulWidget {
   const ResponsiveShell({
     super.key,
     required this.currentIndex,
@@ -30,6 +30,13 @@ class ResponsiveShell extends StatelessWidget {
   final ValueChanged<int> onSelected;
   final List<SaforaDestination> destinations;
   final Widget body;
+
+  @override
+  State<ResponsiveShell> createState() => _ResponsiveShellState();
+}
+
+class _ResponsiveShellState extends State<ResponsiveShell> {
+  bool _sidebarExpanded = false;
 
   Widget _buildIcon(IconData iconData, int badgeCount) {
     final icon = Icon(iconData);
@@ -48,25 +55,50 @@ class ResponsiveShell extends StatelessWidget {
 
         if (useRail) {
           final colorScheme = Theme.of(context).colorScheme;
+          final extended = _sidebarExpanded && constraints.maxWidth >= 860;
           return Scaffold(
             body: Row(
               children: <Widget>[
                 NavigationRail(
-                  selectedIndex: currentIndex,
-                  onDestinationSelected: onSelected,
-                  labelType: NavigationRailLabelType.all,
+                  extended: extended,
+                  selectedIndex: widget.currentIndex,
+                  onDestinationSelected: widget.onSelected,
+                  labelType: extended
+                      ? NavigationRailLabelType.none
+                      : NavigationRailLabelType.all,
                   leading: Padding(
-                    padding: const EdgeInsets.only(top: 12, bottom: 20),
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundColor: colorScheme.primaryContainer,
-                      child: Icon(
-                        Icons.shield_rounded,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
+                    padding: const EdgeInsets.only(top: 10, bottom: 16),
+                    child: Column(
+                      children: <Widget>[
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: colorScheme.primaryContainer,
+                          child: Icon(
+                            Icons.shield_rounded,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (constraints.maxWidth >= 860)
+                          IconButton(
+                            tooltip: extended
+                                ? 'Collapse sidebar'
+                                : 'Expand sidebar',
+                            onPressed: () {
+                              setState(
+                                () => _sidebarExpanded = !_sidebarExpanded,
+                              );
+                            },
+                            icon: Icon(
+                              extended
+                                  ? Icons.chevron_left_rounded
+                                  : Icons.menu_rounded,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                  destinations: destinations
+                  destinations: widget.destinations
                       .map(
                         (dest) => NavigationRailDestination(
                           icon: _buildIcon(dest.icon, dest.badgeCount),
@@ -84,8 +116,8 @@ class ResponsiveShell extends StatelessWidget {
                 Expanded(
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 960),
-                      child: body,
+                      constraints: const BoxConstraints(maxWidth: 1040),
+                      child: widget.body,
                     ),
                   ),
                 ),
@@ -95,14 +127,14 @@ class ResponsiveShell extends StatelessWidget {
         }
 
         return Scaffold(
-          body: body,
+          body: widget.body,
           bottomNavigationBar: NavigationBar(
-            selectedIndex: currentIndex,
-            onDestinationSelected: onSelected,
-            labelBehavior: destinations.length > 5
+            selectedIndex: widget.currentIndex,
+            onDestinationSelected: widget.onSelected,
+            labelBehavior: widget.destinations.length > 5
                 ? NavigationDestinationLabelBehavior.onlyShowSelected
                 : NavigationDestinationLabelBehavior.alwaysShow,
-            destinations: destinations
+            destinations: widget.destinations
                 .map(
                   (dest) => NavigationDestination(
                     icon: _buildIcon(dest.icon, dest.badgeCount),
