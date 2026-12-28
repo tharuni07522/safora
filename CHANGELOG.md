@@ -4,6 +4,22 @@ All notable commit-by-commit progressions for this project are documented in thi
 
 ---
 
+## [6dffef7] - 2026-12-28 12:44:16 IST
+
+- **Progression**: `632f47d` --> `ed6fe87` --> `489cbb5` --> `a228c37` --> `6dffef7`
+- **Old Commit Hash**: `632f47d`
+- **New Commit Hash**: `6dffef7`
+- **Timestamp (IST)**: `2026-12-28 12:44:16 IST`
+- **Commit Message**: `feat: project filtering, reports, CSV export, and tests`
+
+### Progression Summary
+Added password recovery (`resetPassword`), active session tracking (`sessionStartedAt`), editable user profiles, avatar accent colors, and optional profile photo URL support (`ed6fe87`).
+Added collapsible extended desktop sidebar navigation (`ResponsiveShell`) and `SaforaLoadingOverlay` loading states (`489cbb5`).
+Added interactive 5x5 Likelihood x Impact `RiskPriorityMatrix` and Safety Compliance Score monitoring dashboard (`a228c37`).
+Added project status filtering, sorting, project completion report preview, CSV export, checklist subtasks model/controller, and unit tests (`6dffef7`). Verified 16/16 tests pass.
+
+---
+
 ## [a18c10a] - 2026-12-26 14:11:37 IST
 
 - **Progression**: `fadbae9` --> `a18c10a`
