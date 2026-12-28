@@ -4,6 +4,7 @@ import '../models/safora_models.dart';
 import '../state/safora_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/hazard_badge.dart';
+import '../widgets/risk_matrix.dart';
 import '../widgets/safora_card.dart';
 
 /// Unified Safety Operations hub:
@@ -108,6 +109,12 @@ class _SafetyOpsScreenState extends State<SafetyOpsScreen> {
 
   Widget _buildRisksTab(TextTheme textTheme) {
     final colorScheme = Theme.of(context).colorScheme;
+    final compliance = controller.complianceScorePercent;
+    final complianceColor = compliance >= 75
+        ? SaforaTheme.safeColor
+        : compliance >= 45
+            ? SaforaTheme.warningColor
+            : SaforaTheme.criticalColor;
     final filtered = controller.risks.where((r) {
       if (_riskSeverityFilter != null && r.severity != _riskSeverityFilter) {
         return false;
@@ -116,13 +123,63 @@ class _SafetyOpsScreenState extends State<SafetyOpsScreen> {
     }).toList()
       ..sort((a, b) => b.riskScore.compareTo(a.riskScore));
 
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       children: <Widget>[
+        // Compliance Monitoring Summary Card
+        SaforaCard(
+          color: complianceColor.withValues(alpha: 0.08),
+          borderColor: complianceColor.withValues(alpha: 0.35),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Icon(Icons.verified_user_outlined, color: complianceColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Safety Compliance Score',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '$compliance%',
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: complianceColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: compliance / 100.0,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(999),
+                color: complianceColor,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Combines inspections, mitigated risks, completed tasks, and readiness.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        SaforaCard(
+          child: RiskPriorityMatrix(risks: controller.risks),
+        ),
+        const SizedBox(height: 12),
         SizedBox(
           height: 40,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
             children: <Widget>[
               FilterChip(
                 label: const Text('All'),
@@ -144,109 +201,103 @@ class _SafetyOpsScreenState extends State<SafetyOpsScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: filtered.isEmpty
-              ? const Center(child: Text('No hazards recorded.'))
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final risk = filtered[index];
-                    final sevColor = _riskColor(risk.severity);
-                    return SaforaCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
-                            children: <Widget>[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: sevColor.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  '${risk.severity.label.toUpperCase()} • SCORE ${risk.riskScore}/25',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: sevColor,
-                                  ),
-                                ),
+        const SizedBox(height: 10),
+        if (filtered.isEmpty)
+          const SaforaCard(child: Text('No hazards recorded.'))
+        else
+          ...filtered.map((risk) {
+            final sevColor = _riskColor(risk.severity);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SaforaCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: sevColor.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${risk.severity.label.toUpperCase()} • SCORE ${risk.riskScore}/25',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: sevColor,
                               ),
-                              const SizedBox(width: 8),
-                              HazardChip(hazard: risk.hazard),
-                              const Spacer(),
-                              IconButton(
-                                tooltip: 'Edit risk',
-                                onPressed: () =>
-                                    _openRiskDialog(existing: risk),
-                                icon: const Icon(Icons.edit_outlined, size: 19),
-                              ),
-                              IconButton(
-                                tooltip: 'Delete risk',
-                                onPressed: () =>
-                                    controller.deleteRisk(risk.id),
-                                icon:
-                                    const Icon(Icons.delete_outline, size: 19),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            risk.title,
-                            style: textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              decoration: risk.resolved
-                                  ? TextDecoration.lineThrough
-                                  : null,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Mitigation: ${risk.mitigation}',
-                            style: textTheme.bodySmall?.copyWith(
+                        ),
+                        const SizedBox(width: 8),
+                        HazardChip(hazard: risk.hazard),
+                        IconButton(
+                          tooltip: 'Edit risk',
+                          onPressed: () => _openRiskDialog(existing: risk),
+                          icon: const Icon(Icons.edit_outlined, size: 19),
+                        ),
+                        IconButton(
+                          tooltip: 'Delete risk',
+                          onPressed: () => controller.deleteRisk(risk.id),
+                          icon: const Icon(Icons.delete_outline, size: 19),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      risk.title,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        decoration:
+                            risk.resolved ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Mitigation: ${risk.mitigation}',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            'Likelihood ${risk.likelihood}/5 • Impact ${risk.impact}/5 • ${risk.priority.label} Priority',
+                            style: textTheme.labelSmall?.copyWith(
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: <Widget>[
-                              Expanded(
-                                child: Text(
-                                  'Likelihood ${risk.likelihood}/5 • Impact ${risk.impact}/5 • ${risk.priority.label} Priority',
-                                  style: textTheme.labelSmall?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              TextButton.icon(
-                                onPressed: () =>
-                                    controller.toggleRiskResolved(risk.id),
-                                icon: Icon(
-                                  risk.resolved
-                                      ? Icons.restart_alt_rounded
-                                      : Icons.verified_outlined,
-                                  size: 18,
-                                ),
-                                label: Text(
-                                  risk.resolved ? 'Reopen' : 'Mark Mitigated',
-                                ),
-                              ),
-                            ],
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          onPressed: () =>
+                              controller.toggleRiskResolved(risk.id),
+                          icon: Icon(
+                            risk.resolved
+                                ? Icons.restart_alt_rounded
+                                : Icons.verified_outlined,
+                            size: 18,
                           ),
-                        ],
-                      ),
-                    );
-                  },
+                          label: Text(
+                            risk.resolved ? 'Reopen' : 'Mark Mitigated',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-        ),
+              ),
+            );
+          }),
       ],
     );
   }
